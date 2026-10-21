@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b0c17">
+    <meta name="description" content="A secure, simple way to submit and track college concerns.">
+    <title>CampusCare | Complaint Management</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main id="app" class="app-shell">
+      <section id="auth-screen" class="auth-layout" aria-labelledby="auth-title">
+        <div class="auth-story">
+          <a class="brand" href="/" aria-label="CampusCare home">
+            <span class="brand-mark" aria-hidden="true">C</span>
+            <span>campus<span class="brand-light">care</span></span>
+          </a>
+          <div class="story-content">
+            <p class="eyebrow"><span class="live-dot"></span> YOUR CAMPUS, HEARD</p>
+            <h1>Better days<br>start with <span>a voice.</span></h1>
+            <p class="story-copy">One thoughtful place to share a concern, follow its progress, and help make campus life better for everyone.</p>
+            <div class="story-note">
+              <span class="note-icon" aria-hidden="true">✦</span>
+              <div><strong>Every concern matters.</strong><br><span>Thoughtfully handled, from start to resolution.</span></div>
+            </div>
+          </div>
+          <p class="story-footer">A calmer way to care for your campus.</p>
+        </div>
+
+        <div class="auth-panel">
+          <div class="auth-card">
+            <div class="mobile-brand brand">
+              <span class="brand-mark" aria-hidden="true">C</span>
+              <span>campus<span class="brand-light">care</span></span>
+            </div>
+            <div class="auth-heading">
+              <p class="eyebrow">A BETTER CAMPUS BEGINS HERE</p>
+              <h2 id="auth-title">Welcome back</h2>
+              <p id="auth-subtitle">Sign in to stay in the loop.</p>
+            </div>
+            <div class="auth-tabs" role="tablist" aria-label="Account access">
+              <button class="auth-tab is-active" id="login-tab" type="button" role="tab" aria-selected="true" aria-controls="login-form" data-auth-tab="login">Sign in</button>
+              <button class="auth-tab" id="register-tab" type="button" role="tab" aria-selected="false" aria-controls="register-form" data-auth-tab="register">Create account</button>
+            </div>
+            <form id="login-form" class="auth-form" novalidate>
+              <label for="login-email">Email address</label>
+              <input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@college.edu" required>
+              <div class="field-heading"><label for="login-password">Password</label></div>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+              <button class="button button-primary button-wide" type="submit">Sign in <span aria-hidden="true">→</span></button>
+            </form>
+            <form id="register-form" class="auth-form" hidden novalidate>
+              <label for="register-name">Full name</label>
+              <input id="register-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="100" placeholder="Your name" required>
+              <label for="register-email">College email</label>
+              <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@college.edu" required>
+              <label for="register-password">Password <span class="label-hint">At least 8 characters</span></label>
+              <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Create a password" required>
+              <button class="button button-primary button-wide" type="submit">Create student account <span aria-hidden="true">→</span></button>
+              <p class="form-footnote">New accounts are created with the student role.</p>
+            </form>
+            <p id="auth-message" class="form-message" role="status" aria-live="polite"></p>
+            <p class="privacy-note"><span aria-hidden="true">◈</span> Your account and concerns stay private.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="dashboard-screen" class="dashboard-layout" hidden>
+        <aside class="sidebar">
+          <a class="brand sidebar-brand" href="/" aria-label="CampusCare home">
+            <span class="brand-mark" aria-hidden="true">C</span>
+            <span>campus<span class="brand-light">care</span></span>
+          </a>
+          <p class="nav-caption">WORKSPACE</p>
+          <nav id="main-nav" class="main-nav" aria-label="Main navigation"></nav>
+          <div class="sidebar-bottom">
+            <div class="support-card">
+              <span class="support-icon" aria-hidden="true">✦</span>
+              <strong>Here for a better campus.</strong>
+              <span>Every small change counts.</span>
+            </div>
+            <div class="sidebar-user" id="sidebar-user"></div>
+          </div>
+        </aside>
+        <section class="dashboard-main">
+          <header class="topbar">
+            <div class="mobile-brand brand">
+              <span class="brand-mark" aria-hidden="true">C</span>
+              <span>campus<span class="brand-light">care</span></span>
+            </div>
+            <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong id="page-breadcrumb">Overview</strong></div>
+            <div class="topbar-right">
+              <span class="topbar-date" id="today-date"></span>
+              <span class="avatar" id="top-avatar" aria-hidden="true"></span>
+              <span class="topbar-name" id="top-name"></span>
+              <button id="logout-button" class="button button-quiet button-small" type="button">Sign out</button>
+            </div>
+          </header>
+          <main class="page-content">
+            <div id="page-message" class="page-message" role="status" aria-live="polite"></div>
+            <div id="dashboard-content"></div>
+          </main>
+          <footer class="page-footer">Made with care for a better campus <span aria-hidden="true">✦</span></footer>
+        </section>
+      </section>
+    </main>
+    <noscript>This application needs JavaScript enabled to load your dashboard.</noscript>
+  </body>
+</html>
