@@ -1,6 +1,6 @@
-# CampusCare — College Complaint Management System
+# ResolveX — Smart Campus Grievance Management System
 
-A beginner-friendly complaint portal built with HTML, CSS, vanilla JavaScript, Express, and MySQL. It provides student, staff, and admin workspaces backed by server-side role checks and MySQL-stored sessions.
+ResolveX is a college complaint management platform built with HTML, CSS, vanilla JavaScript, Express, and MySQL. It provides student, staff, and admin workspaces backed by server-side role checks and MySQL-stored sessions.
 
 ## What it does
 

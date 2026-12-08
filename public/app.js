@@ -10,21 +10,26 @@ let currentUser = null;
 let complaints = [];
 let users = [];
 let activeView = 'overview';
+const complaintStatuses = ['submitted', 'in_progress', 'resolved', 'rejected'];
+const complaintCategories = ['Facilities', 'Academics', 'Hostel', 'IT', 'Safety', 'Other'];
 
 const views = {
   student: [
     { id: 'overview', label: 'Overview', icon: '⌂' },
     { id: 'my-complaints', label: 'My complaints', icon: '▤' },
-    { id: 'new-complaint', label: 'New complaint', icon: '+' }
+    { id: 'new-complaint', label: 'New complaint', icon: '+' },
+    { id: 'profile', label: 'Profile', icon: '♙' }
   ],
   staff: [
     { id: 'overview', label: 'Overview', icon: '⌂' },
-    { id: 'work-queue', label: 'Work queue', icon: '▤' }
+    { id: 'work-queue', label: 'Work queue', icon: '▤' },
+    { id: 'profile', label: 'Profile', icon: '♙' }
   ],
   admin: [
     { id: 'overview', label: 'Overview', icon: '⌂' },
     { id: 'all-complaints', label: 'All complaints', icon: '▤' },
-    { id: 'users', label: 'Manage users', icon: '♙' }
+    { id: 'users', label: 'Manage users', icon: '♙' },
+    { id: 'profile', label: 'Profile', icon: '●' }
   ]
 };
 
@@ -110,6 +115,7 @@ function setAuthTab(tab) {
 function renderShell() {
   authScreen.hidden = true;
   dashboardScreen.hidden = false;
+  dashboardScreen.dataset.role = currentUser.role;
   document.querySelector('#top-avatar').textContent = initials(currentUser.fullName);
   document.querySelector('#top-name').textContent = currentUser.fullName;
   document.querySelector('#sidebar-user').innerHTML = `
@@ -138,10 +144,10 @@ function summaryCounts() {
 
 function statCards(counts) {
   const cards = [
-    { label: currentUser.role === 'student' ? 'My concerns' : 'Total complaints', value: counts.total, hint: 'Across your workspace' },
-    { label: 'Awaiting attention', value: counts.submitted, hint: 'Recently submitted' },
-    { label: 'In progress', value: counts.in_progress, hint: 'Being looked after' },
-    { label: 'Resolved', value: counts.resolved, hint: 'Closed with care' }
+    { label: 'Total complaints', value: counts.total, hint: 'In your current workspace' },
+    { label: 'Pending', value: counts.submitted, hint: 'Awaiting review' },
+    { label: 'In progress', value: counts.in_progress, hint: 'Currently being handled' },
+    { label: 'Resolved', value: counts.resolved, hint: 'Marked complete' }
   ];
   return `<div class="stat-grid">${cards.map((card) => `
     <article class="stat-card"><div class="stat-label">${card.label}</div>
@@ -151,6 +157,41 @@ function statCards(counts) {
 function welcomeHeading(title, subtitle, action = '') {
   return `<div class="welcome-row"><div><p class="section-kicker">${escapeHtml(currentUser.role)} workspace</p>
     <h1>${title}</h1><p>${subtitle}</p></div>${action}</div>`;
+}
+
+function complaintTimeline(complaint) {
+  const history = [...(complaint.history || [])].sort((left, right) =>
+    new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime());
+  const latest = (predicate) => [...history].reverse().find(predicate);
+  const assignment = latest((entry) => /assigned to staff|claimed by staff/i.test(entry.remark || ''));
+  const progress = latest((entry) => entry.newStatus === 'in_progress');
+  const resolved = latest((entry) => entry.newStatus === 'resolved');
+  const rejected = latest((entry) => entry.newStatus === 'rejected');
+  const hasAssignment = Boolean(complaint.assignedTo || assignment);
+  const hasProgress = Boolean(progress || ['in_progress', 'resolved', 'rejected'].includes(complaint.status));
+  const hasResolved = Boolean(resolved || complaint.status === 'resolved');
+  const activeStage = complaint.status === 'submitted' && hasAssignment ? 'assigned' : complaint.status;
+  const stages = [
+    { key: 'submitted', label: 'Submitted', complete: true, entry: latest((item) => item.newStatus === 'submitted'), date: complaint.createdAt },
+    { key: 'assigned', label: 'Assigned', complete: hasAssignment, entry: assignment },
+    { key: 'in_progress', label: 'In Progress', complete: hasProgress, entry: progress },
+    { key: 'resolved', label: 'Resolved', complete: hasResolved, entry: resolved }
+  ];
+  if (rejected) stages.push({ key: 'rejected', label: 'Rejected', complete: true, entry: rejected });
+
+  return `<ol class="complaint-timeline" aria-label="Complaint progress">
+    ${stages.map((stage) => {
+      const date = stage.date || stage.entry?.createdAt;
+      const detail = stage.key === 'assigned' && hasAssignment
+        ? complaint.staffName ? `Assigned to ${escapeHtml(complaint.staffName)}` : stage.entry?.remark
+        : stage.entry?.remark;
+      return `<li class="timeline-step${stage.complete ? ' is-complete' : ''}${stage.key === activeStage ? ' is-current' : ''}">
+        <span class="timeline-marker" aria-hidden="true"></span><div class="timeline-copy">
+          <strong>${stage.label}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ''}
+          ${date ? `<time>${escapeHtml(formatDate(date, true))}</time>` : ''}
+        </div></li>`;
+    }).join('')}
+  </ol>`;
 }
 
 function complaintCard(complaint) {
@@ -179,7 +220,8 @@ function complaintCard(complaint) {
     <label class="sr-only" for="remark-${complaint.id}">Optional staff remark</label>
     <input class="filter-select" id="remark-${complaint.id}" data-remark="${complaint.id}" maxlength="1000" placeholder="Add a remark...">` : '';
 
-  return `<article class="complaint-card">
+  return `<article class="complaint-card" data-complaint-title="${escapeHtml(complaint.title).toLowerCase()}"
+    data-complaint-status="${escapeHtml(complaint.status)}" data-complaint-category="${escapeHtml(complaint.category).toLowerCase()}">
     <div class="complaint-card-top"><div>
       <h3>${escapeHtml(complaint.title)}</h3>
       <div class="complaint-meta"><span>#${complaint.id}</span><span>${escapeHtml(complaint.category)}</span>
@@ -191,11 +233,12 @@ function complaintCard(complaint) {
       <span class="priority-pill priority-${escapeHtml(complaint.priority)}">${escapeHtml(complaint.priority)} priority</span>
     </div></div>
     <p class="complaint-description">${escapeHtml(complaint.description)}</p>
+    ${complaintTimeline(complaint)}
     ${(history || canClaim || canUpdate || assignmentControls) ? `<div class="complaint-actions">
       ${canClaim ? `<button class="button button-primary button-small" data-claim="${complaint.id}" type="button">Claim complaint</button>` : ''}
       ${assignmentControls}${statusControls}
       ${canUpdate ? `<button class="button button-quiet button-small" data-update="${complaint.id}" type="button">Save update</button>` : ''}
-      ${history ? `<div class="history" aria-label="Complaint history">${history}</div>` : ''}
+      ${history ? `<details class="history-disclosure"><summary>Full update history</summary><div class="history" aria-label="Complaint history">${history}</div></details>` : ''}
     </div>` : ''}
   </article>`;
 }
@@ -204,8 +247,47 @@ function complaintPanel(title, description, list, emptyText, id = 'complaint-lis
   const content = list.length ? list.map(complaintCard).join('') : `
     <div class="empty-state"><span class="empty-icon" aria-hidden="true">✦</span>${emptyText}</div>`;
   return `<section class="panel"><header class="panel-header"><div><h2>${title}</h2><p>${description}</p></div>
-    <span class="status-pill">${list.length} ${list.length === 1 ? 'item' : 'items'}</span></header>
-    <div class="panel-body"><div class="complaint-list" id="${id}">${content}</div></div></section>`;
+    <span class="status-pill" data-filter-count>${list.length} ${list.length === 1 ? 'item' : 'items'}</span></header>
+    <div class="panel-body"><div class="complaint-filters" role="search" aria-label="Filter complaints">
+      <label class="sr-only" for="${id}-search">Search complaint titles</label>
+      <input class="form-control" id="${id}-search" type="search" data-complaint-search placeholder="Search by title...">
+      <label class="sr-only" for="${id}-status">Filter by status</label>
+      <select class="filter-select" id="${id}-status" data-complaint-status-filter><option value="">All statuses</option>
+        ${complaintStatuses.map((status) => `<option value="${escapeHtml(status)}">${escapeHtml(prettyStatus(status))}</option>`).join('')}</select>
+      <label class="sr-only" for="${id}-category">Filter by category</label>
+      <select class="filter-select" id="${id}-category" data-complaint-category-filter><option value="">All categories</option>
+        ${complaintCategories.map((category) => `<option value="${escapeHtml(category).toLowerCase()}">${escapeHtml(category)}</option>`).join('')}</select>
+    </div><div class="complaint-list" id="${id}">${content}</div>
+    ${list.length ? '<p class="filter-empty" hidden>No complaints match these filters.</p>' : ''}</div></section>`;
+}
+
+function profilePanel() {
+  return `<section class="panel profile-panel"><header class="panel-header"><div><h2>Your profile</h2>
+    <p>Account details for your ResolveX workspace.</p></div></header><div class="panel-body">
+    <dl class="profile-details"><div><dt>Name</dt><dd>${escapeHtml(currentUser.fullName)}</dd></div>
+      <div><dt>Email</dt><dd>${escapeHtml(currentUser.email)}</dd></div>
+      <div><dt>Role</dt><dd><span class="status-pill role-pill">${escapeHtml(currentUser.role)}</span></dd></div></dl>
+    <button class="button button-quiet" type="button" data-profile-logout>Sign out</button>
+  </div></section>`;
+}
+
+function updatesPanel() {
+  const updates = complaints.flatMap((complaint) => (complaint.history || []).map((entry) => ({ complaint, entry })))
+    .sort((left, right) => new Date(right.entry.createdAt).getTime() - new Date(left.entry.createdAt).getTime())
+    .slice(0, 5);
+  const content = updates.length ? `<ul class="updates-list">${updates.map(({ complaint, entry }) => `
+    <li class="update-item"><span class="update-marker" aria-hidden="true"></span><div>
+      <strong>${escapeHtml(complaint.title)}</strong><p>${escapeHtml(entry.remark || (entry.newStatus ? prettyStatus(entry.newStatus) : 'Complaint updated'))}</p>
+      <span class="update-meta">${escapeHtml(entry.changedBy)} · ${escapeHtml(formatDate(entry.createdAt, true))}</span>
+    </div></li>`).join('')}</ul>`
+    : '<div class="empty-state"><span class="empty-icon" aria-hidden="true">◷</span>ResolveX updates will appear here when complaint activity is recorded.</div>';
+  return `<section class="panel updates-panel"><header class="panel-header"><div><h2>Recent updates</h2>
+    <p>Latest activity recorded in complaint history.</p></div><span class="status-pill">${updates.length} ${updates.length === 1 ? 'update' : 'updates'}</span></header>
+    <div class="panel-body">${content}</div></section>`;
+}
+
+function loadingState() {
+  return '<div class="loading-state" role="status"><span class="loading-spinner" aria-hidden="true"></span><span>Loading your ResolveX workspace...</span></div>';
 }
 
 function complaintForm() {
@@ -217,7 +299,7 @@ function complaintForm() {
       <label class="form-label" for="complaint-category">Category</label>
       <select class="form-control form-select" id="complaint-category" name="category" required>
         <option value="">Choose a category</option>
-        ${['Facilities', 'Academics', 'Hostel', 'IT', 'Safety', 'Other'].map((category) => `<option>${category}</option>`).join('')}
+        ${complaintCategories.map((category) => `<option>${category}</option>`).join('')}
       </select>
       <label class="form-label" for="complaint-priority">Priority</label>
       <select class="form-control form-select" id="complaint-priority" name="priority">
@@ -230,7 +312,7 @@ function complaintForm() {
 }
 
 function renderUsersTable() {
-  if (!users.length) return '<div class="empty-state">No accounts found.</div>';
+  if (!users.length) return '<div class="empty-state">No accounts found in ResolveX yet.</div>';
   return `<div class="user-table-wrap"><table class="user-table"><thead><tr>
     <th>Account</th><th>Role</th><th>Access</th></tr></thead><tbody>
     ${users.map((user) => `<tr><td><div class="user-name">${escapeHtml(user.fullName)}</div><div class="user-email">${escapeHtml(user.email)}</div></td>
@@ -260,6 +342,7 @@ async function renderView(view = activeView) {
   activeView = view;
   showPageMessage('');
   renderShell();
+  dashboardContent.innerHTML = loadingState();
   document.querySelectorAll('[data-view]').forEach((button) => {
     button.classList.toggle('is-active', button.dataset.view === view);
   });
@@ -268,24 +351,28 @@ async function renderView(view = activeView) {
   try {
     await refreshData();
   } catch (error) {
+    dashboardContent.innerHTML = '<div class="empty-state load-error">ResolveX workspace data could not be loaded.</div>';
     showPageMessage(error.message, true);
     return;
   }
 
   const counts = summaryCounts();
+  const welcomeMessages = {
+    student: 'Welcome back! Your voice matters.',
+    staff: 'Manage complaints and make a difference.',
+    admin: 'Monitor campus concerns and improve campus services.'
+  };
   const welcome = welcomeHeading(
-    `${currentUser.role === 'student' ? 'Hello' : 'Welcome'}, ${escapeHtml(currentUser.fullName.split(' ')[0])}.`,
-    currentUser.role === 'student'
-      ? 'A better campus starts when we listen to one another.'
-      : currentUser.role === 'staff'
-        ? 'Here is what could use your care and attention today.'
-        : 'Here is a clear view of what is happening across campus.',
+    `Welcome, ${escapeHtml(currentUser.fullName.split(' ')[0])}.`,
+    welcomeMessages[currentUser.role],
     currentUser.role === 'student' ? `<button class="button button-primary" type="button" data-go-view="new-complaint">+ New complaint</button>` : ''
   );
 
-  if (view === 'new-complaint' && currentUser.role === 'student') {
+  if (view === 'profile') {
+    dashboardContent.innerHTML = `${welcome}${profilePanel()}`;
+  } else if (view === 'new-complaint' && currentUser.role === 'student') {
     dashboardContent.innerHTML = `${welcome}<div class="content-grid"><div>${complaintForm()}</div>
-      <div>${complaintPanel('Your recent concerns', 'A quick look at what you have shared.', complaints.slice(0, 3), 'No complaints yet. Your voice can help make campus better.')}</div></div>`;
+      <div>${complaintPanel('Your recent concerns', 'A quick look at what you have shared.', complaints.slice(0, 3), 'No complaints yet. Your ResolveX updates will appear here.')}</div></div>`;
   } else if (view === 'users' && currentUser.role === 'admin') {
     dashboardContent.innerHTML = `${welcome}${statCards(counts)}
       <section class="panel"><header class="panel-header"><div><h2>Campus accounts</h2>
@@ -293,7 +380,7 @@ async function renderView(view = activeView) {
       <span class="status-pill">${users.length} accounts</span></header><div class="panel-body">${renderUsersTable()}</div></section>`;
   } else if (view === 'my-complaints' && currentUser.role === 'student') {
     dashboardContent.innerHTML = `${welcome}${statCards(counts)}
-      ${complaintPanel('Your complaints', 'Updates and remarks from your campus team.', complaints, 'Nothing here yet. When you submit a complaint, you can follow its progress here.')}`;
+      ${complaintPanel('Your complaints', 'Updates and remarks from your campus team.', complaints, 'Nothing here yet. Submit a complaint through ResolveX to follow its progress here.')}`;
   } else if ((view === 'work-queue' || view === 'all-complaints') && currentUser.role !== 'student') {
     const list = view === 'work-queue'
       ? complaints.filter((item) => !item.assignedTo || Number(item.assignedTo) === Number(currentUser.id))
@@ -301,7 +388,7 @@ async function renderView(view = activeView) {
     dashboardContent.innerHTML = `${welcome}${statCards(counts)}
       ${complaintPanel(view === 'work-queue' ? 'Available & assigned to you' : 'All campus complaints',
         view === 'work-queue' ? 'Claim an available complaint to take ownership.' : 'Assign a staff member and monitor every status.',
-        list, view === 'work-queue' ? 'Your queue is clear. Check back when new concerns come in.' : 'No campus complaints have been submitted yet.')}`;
+        list, view === 'work-queue' ? 'Your ResolveX queue is clear. New assignments will appear here.' : 'No campus complaints have been submitted to ResolveX yet.')}`;
   } else {
     const list = currentUser.role === 'student'
       ? complaints.slice(0, 4)
@@ -311,13 +398,38 @@ async function renderView(view = activeView) {
     const title = currentUser.role === 'student' ? 'Your recent concerns'
       : currentUser.role === 'staff' ? 'Your work queue' : 'Recent campus concerns';
     dashboardContent.innerHTML = `${welcome}${statCards(counts)}
-      ${complaintPanel(title, 'The latest concerns and their progress.', list, 'No complaints to show just yet.')}`;
+      ${complaintPanel(title, 'The latest concerns and their progress.', list, 'No complaints to show just yet. ResolveX updates will appear here.')}
+      ${view === 'overview' ? updatesPanel() : ''}`;
   }
   bindDashboardActions();
 }
 
+function filterComplaints(event) {
+  const panel = event.currentTarget.closest('.panel');
+  const search = panel.querySelector('[data-complaint-search]').value.trim().toLowerCase();
+  const status = panel.querySelector('[data-complaint-status-filter]').value;
+  const category = panel.querySelector('[data-complaint-category-filter]').value;
+  const cards = [...panel.querySelectorAll('.complaint-card')];
+  let visibleCount = 0;
+  cards.forEach((card) => {
+    const matches = card.dataset.complaintTitle.includes(search)
+      && (!status || card.dataset.complaintStatus === status)
+      && (!category || card.dataset.complaintCategory === category);
+    card.hidden = !matches;
+    if (matches) visibleCount += 1;
+  });
+  const count = panel.querySelector('[data-filter-count]');
+  count.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
+  const empty = panel.querySelector('.filter-empty');
+  if (empty) empty.hidden = visibleCount > 0;
+}
+
 function bindDashboardActions() {
   dashboardContent.querySelector('[data-go-view]')?.addEventListener('click', () => renderView('new-complaint'));
+  dashboardContent.querySelector('[data-profile-logout]')?.addEventListener('click', logout);
+  dashboardContent.querySelector('[data-complaint-search]')?.addEventListener('input', filterComplaints);
+  dashboardContent.querySelectorAll('[data-complaint-status-filter], [data-complaint-category-filter]')
+    .forEach((control) => control.addEventListener('change', filterComplaints));
   dashboardContent.querySelector('#complaint-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -462,7 +574,7 @@ registerForm.addEventListener('submit', async (event) => {
   }
 });
 
-document.querySelector('#logout-button').addEventListener('click', async () => {
+async function logout() {
   try {
     await api('/api/auth/logout', { method: 'POST' });
     showAuth();
@@ -470,7 +582,9 @@ document.querySelector('#logout-button').addEventListener('click', async () => {
   } catch (error) {
     showPageMessage(error.message, true);
   }
-});
+}
+
+document.querySelector('#logout-button').addEventListener('click', logout);
 
 api('/api/auth/me').then(({ user }) => {
   currentUser = user;
